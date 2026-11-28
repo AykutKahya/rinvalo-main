@@ -1,5 +1,4 @@
 import { getMatches } from "./data";
-import { unstable_cache } from "next/cache";
 import { readLiveScores } from "./live-state";
 import { getRuntimeMatches } from "./runtime-matches";
 import { CUPS, LEAGUES, TSDB_SEASON } from "./leagues";
@@ -60,7 +59,9 @@ async function fetchProviderLive(now: number): Promise<Record<string, LiveScore>
 
 // All production clients share the central collector; an outage must not fan out to the provider.
 type CentralFeed={scores:Record<string,LiveScore>;checkedAt:string};
-const centralRead=unstable_cache(async(url:string,key:string):Promise<CentralFeed>=>{
+// Do not use the persistent Next Data Cache for the scoreboard: stale-while-revalidate
+// can mask a newer database observation. Keep only a bounded in-process coalescing window.
+async function centralRead(url:string,key:string):Promise<CentralFeed>{
   const res=await fetch(url+"/rest/v1/rinvalo_live_feed?id=eq.1&select=scores,checked_at",{
     headers:{apikey:key},cache:"no-store",signal:AbortSignal.timeout(4000),
   });
@@ -69,7 +70,7 @@ const centralRead=unstable_cache(async(url:string,key:string):Promise<CentralFee
   const row=rows[0],scores=readLiveScores(row?.scores);
   if(!row?.checked_at||!Number.isFinite(Date.parse(row.checked_at))||!scores)throw Error("Invalid central scoreboard");
   return {scores,checkedAt:row.checked_at};
-},["rinvalo-central-live-v2"],{revalidate:15});
+}
 let lastGood:CentralFeed|undefined;
 let pendingCentral:Promise<CentralFeed>|undefined;
 let freshUntil=0;
