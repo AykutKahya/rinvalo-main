@@ -12,7 +12,7 @@ permissions:
   contents: read
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
@@ -35,8 +35,9 @@ jobs:
       - run: npm run build:seed
       - name: Install isolated browser test runner
         run: |
-          npm install --no-save --package-lock=false playwright@1.56.1
-          npx playwright install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/rinvalo-browser" --no-audit --no-fund playwright@1.56.1
+          ln -s "$RUNNER_TEMP/rinvalo-browser/node_modules/playwright" node_modules/playwright
+          "$RUNNER_TEMP/rinvalo-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Desktop mobile and outage tests; bounded local load
         run: |
           npm run start -- --hostname 127.0.0.1 --port 3100 > /tmp/rinvalo-test-server.log 2>&1 &
