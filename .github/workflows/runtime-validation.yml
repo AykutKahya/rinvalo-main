@@ -22,6 +22,7 @@ jobs:
           cache: npm
           cache-dependency-path: site/package-lock.json
       - run: npm ci --no-audit --no-fund
+      - run: npx next typegen
       - run: npm run typecheck
       - run: npm test
       - run: node --import tsx scripts/runtime-matches.ts

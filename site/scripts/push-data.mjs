@@ -38,6 +38,14 @@ function strip(v) {
 function same(name) {
   const before = join(dir, "data", name);
   if (!existsSync(before)) return false;
+  // Prediction timestamps determine whether a prediction can legitimately be graded.
+  if (name === "runtime-matches.json") {
+    try {
+      const a = JSON.parse(readFileSync(before, "utf8"));
+      const b = JSON.parse(readFileSync(join("data", name), "utf8"));
+      return JSON.stringify(a.matches) === JSON.stringify(b.matches);
+    } catch { return false; }
+  }
   try {
     return JSON.stringify(strip(JSON.parse(readFileSync(before, "utf8")))) === JSON.stringify(strip(JSON.parse(readFileSync(join("data", name), "utf8"))));
   } catch {
