@@ -1,4 +1,5 @@
 import { getMatches } from "./data";
+import { unstable_cache } from "next/cache";
 import { readLiveScores } from "./live-state";
 import { getRuntimeMatches } from "./runtime-matches";
 import { CUPS, LEAGUES, TSDB_SEASON } from "./leagues";
@@ -57,25 +58,42 @@ async function fetchProviderLive(now: number): Promise<Record<string, LiveScore>
   return out;
 }
 
-// Central state is authoritative when the collector is fresh. Existing provider fallback
-// remains available until the collector is deployed and also during a prolonged outage.
-export async function fetchLive(now = Date.now()): Promise<Record<string, LiveScore>> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (url && key) {
-    try {
-      const res = await fetch(url + "/rest/v1/rinvalo_live_feed?id=eq.1&select=scores,checked_at", {
-        headers: { apikey: key }, cache:"no-store", signal:AbortSignal.timeout(4000),
-      });
-      if (res.ok) {
-        const rows = await res.json() as { scores: Record<string,LiveScore>; checked_at:string|null }[];
-        const row = rows[0];
-        if (row?.checked_at && now-Date.parse(row.checked_at) < 180_000) {
-          const scores = readLiveScores(row.scores);
-          if (scores) return scores;
-        }
-      }
-    } catch { /* bootstrap or outage */ }
+// All production clients share the central collector; an outage must not fan out to the provider.
+type CentralFeed={scores:Record<string,LiveScore>;checkedAt:string};
+const centralRead=unstable_cache(async(url:string,key:string):Promise<CentralFeed>=>{
+  const res=await fetch(url+"/rest/v1/rinvalo_live_feed?id=eq.1&select=scores,checked_at",{
+    headers:{apikey:key},cache:"no-store",signal:AbortSignal.timeout(4000),
+  });
+  if(!res.ok)throw Error("Central scoreboard HTTP "+res.status);
+  const rows=await res.json() as {scores:unknown;checked_at:string|null}[];
+  const row=rows[0],scores=readLiveScores(row?.scores);
+  if(!row?.checked_at||!Number.isFinite(Date.parse(row.checked_at))||!scores)throw Error("Invalid central scoreboard");
+  return {scores,checkedAt:row.checked_at};
+},["rinvalo-central-live-v2"],{revalidate:15});
+let lastGood:CentralFeed|undefined;
+let pendingCentral:Promise<CentralFeed>|undefined;
+let freshUntil=0;
+async function getCentral(url:string,key:string):Promise<CentralFeed>{
+  if(lastGood&&Date.now()<freshUntil)return lastGood;
+  if(pendingCentral)return pendingCentral;
+  const task=centralRead(url,key).then(row=>{
+    if(!lastGood||Date.parse(row.checkedAt)>=Date.parse(lastGood.checkedAt))lastGood=row;
+    freshUntil=Date.now()+10_000;
+    return lastGood!;
+  }).catch(err=>{
+    if(lastGood){freshUntil=Date.now()+15_000;return lastGood;}
+    throw err;
+  });
+  pendingCentral=task;
+  try{return await task;}finally{if(pendingCentral===task)pendingCentral=undefined;}
+}
+export async function fetchLive(now=Date.now()):Promise<Record<string,LiveScore>>{
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if(url&&key){
+    const feed=await getCentral(url,key);
+    if(now-Date.parse(feed.checkedAt)>24*3600_000)throw Error("Central scoreboard expired");
+    return feed.scores;
   }
+  // Local/seed environments without Supabase remain usable.
   return fetchProviderLive(now);
 }

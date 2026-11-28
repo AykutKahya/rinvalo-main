@@ -31,7 +31,9 @@ let pending: Promise<void> | undefined;
 function accept(value: unknown) {
   const next = readLiveScores(value);
   if (!next) return;
-  scores = mergeLiveScores(scores, next);
+  const merged = mergeLiveScores(scores, next);
+  if (JSON.stringify(merged) === JSON.stringify(scores)) return;
+  scores = merged;
   listeners.forEach(notify => notify());
 }
 function visible() {
@@ -63,7 +65,8 @@ async function poll() {
   pending = work;
   try { await work; } finally {
     if (pending === work) pending = undefined;
-    schedule();
+    if (started !== generation && visible()) void poll();
+    else schedule();
   }
 }
 function disconnect() {

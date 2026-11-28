@@ -8,7 +8,8 @@ import { CupOutlook } from "@/components/CupOutlook";
 import { OutlookTable } from "@/components/OutlookTable";
 import { RoundBrowser } from "@/components/RoundBrowser";
 import { ScenarioLab } from "@/components/ScenarioLab";
-import { StandingsTable } from "@/components/StandingsTable";
+import { LiveStandings } from "@/components/LiveStandings";
+import { tableFixture } from "@/lib/live-table";
 import { Tabs } from "@/components/Tabs";
 import { XgTable } from "@/components/XgTable";
 import { accuracy, getRatings, getSeason, getSimulation, leagueMatches, leagueTable } from "@/lib/data";
@@ -94,7 +95,7 @@ function CupPage({ cup, lang }: { cup: Cup; lang: Lang }) {
                   label: t.cupTable,
                   content: (
                     <div className="card card-pad">
-                      <StandingsTable rows={leagueTable(cup.code)} zones={zonesOf(cup.code)} lang={lang} />
+                      <LiveStandings fixtures={matches.filter(m=>m.round<=8).map(tableFixture)} code={cup.code} cup zones={zonesOf(cup.code)} lang={lang} />
                       <p className="muted" style={{ fontSize: 12.5, margin: "10px 0 0" }}>
                         {t.cupZones}
                       </p>
@@ -161,7 +162,7 @@ function renderLeague({ code: raw, lang }: { code: string; lang: Lang }) {
             label: t.standings,
             content: (
               <div className="card card-pad">
-                <StandingsTable rows={table} zones={league.zones} lang={lang} />
+                <LiveStandings fixtures={matches.map(tableFixture)} code={code} zones={league.zones} lang={lang} />
                 <p className="muted" style={{ fontSize: 12.5, margin: "10px 0 0" }}>
                   {t.zones(league.zones.europe)}
                   {getSeason().updatedAt && <> · {dict(lang).xg.updated(`${fmt(lang).fullDate(getSeason().updatedAt)} ${fmt(lang).time(getSeason().updatedAt)}`)}</>}
