@@ -49,7 +49,8 @@ Deno.serve(async req => {
     const groups=[...wanted.entries()].sort((a,b)=>(Date.parse(rounds[a[0]]??"")||0)-(Date.parse(rounds[b[0]]??"")||0)).slice(0,MAX_ROUNDS);
     for(const [group,fixtures] of groups) {
       const {league,round}=fixtures[0];
-      rounds[group]=at;\n      polled++;
+      rounds[group]=at;
+      polled++;
       try {
         const k=Deno.env.get("THESPORTSDB_KEY")||"123";
         const r=await fetch("https://www.thesportsdb.com/api/v1/json/"+encodeURIComponent(k)+"/eventsround.php?id="+leagues[league]+"&r="+round+"&s="+season,{signal:AbortSignal.timeout(5000)});

@@ -28,6 +28,8 @@ jobs:
       - run: npx next typegen
       - run: npm run typecheck
       - run: npm test
+      - name: Check Edge Function TypeScript syntax
+        run: node --experimental-strip-types --check ../supabase/functions/live-collector/index.ts
       - name: Verify collector parser is identical to the tested site parser
         run: cmp src/lib/live-provider.ts ../supabase/functions/live-collector/provider.ts
       - run: node --import tsx scripts/runtime-matches.ts
