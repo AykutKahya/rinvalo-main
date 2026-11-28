@@ -1,5 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2.117.1";
-import { parseScore, mergeObservation, type LiveScore, type ProviderEvent } from "./provider.ts";
+import { parseScore, parseTimeline, mergeObservation, type LiveScore, type ProviderEvent } from "./provider.ts";
 import { resolveTeam, normalizeName } from "./registry.ts";
 
 const leagues: Record<string, number> = { "super-lig":4339,"premier-league":4328,"la-liga":4335,"serie-a":4332,"bundesliga":4331,"ligue-1":4334,"eredivisie":4337,"primeira-liga":4344,"championship":4329,ucl:4480,uel:4481,uecl:5071 };
@@ -37,7 +37,7 @@ Deno.serve(async req => {
       const old=prev.scores?.[m.id] as LiveScore|undefined;
       if(old) scores[m.id]=old;
       if(m.status==="finished" && m.hg!==null && m.ag!==null) {
-        scores[m.id]={status:"finished",hg:m.hg,ag:m.ag,source:"fixture",observedAt:snapshot.updatedAt};
+        scores[m.id]={...old,status:"finished",hg:m.hg,ag:m.ag,source:"fixture",observedAt:snapshot.updatedAt,minute:null,extra:null,phase:undefined};
         continue;
       }
       if(k<now-4*60*MINUTE || old?.status==="finished") continue;
@@ -45,15 +45,15 @@ Deno.serve(async req => {
       wanted.set(group,[...(wanted.get(group)??[]),m]);
       if(prev.rounds?.[group]) rounds[group]=prev.rounds[group];
     }
-    let successful=0, failed=0, observed=0;
+    let successful=0, failed=0, observed=0, polled=0, rateLimited=false;
     const groups=[...wanted.entries()].sort((a,b)=>(Date.parse(rounds[a[0]]??"")||0)-(Date.parse(rounds[b[0]]??"")||0)).slice(0,MAX_ROUNDS);
     for(const [group,fixtures] of groups) {
       const {league,round}=fixtures[0];
-      rounds[group]=at;
+      rounds[group]=at;\n      polled++;
       try {
         const k=Deno.env.get("THESPORTSDB_KEY")||"123";
         const r=await fetch("https://www.thesportsdb.com/api/v1/json/"+encodeURIComponent(k)+"/eventsround.php?id="+leagues[league]+"&r="+round+"&s="+season,{signal:AbortSignal.timeout(5000)});
-        if(r.status===429){failed++;break;}
+        if(r.status===429){failed++;rateLimited=true;break;}
         if(!r.ok) throw Error("provider HTTP "+r.status);
         const body=await r.json();
         if(!Array.isArray(body.events)) throw Error("empty provider response");
@@ -71,9 +71,32 @@ Deno.serve(async req => {
         }
       }catch{failed++;}
     }
-    const {data:done,error}=await db.rpc("rinvalo_finish_live_worker",{p_lease:lease,p_scores:scores,p_rounds:rounds,p_coverage:{groups:wanted.size,polled:groups.length,successful,failed,observed},p_checked_at:at});
+    // Score collection stays the priority. At most 3 extra free requests per minute;
+    // refresh a match every 5 minutes, oldest first, and never exceed the lease time.
+    let timelinePolled=0,timelineObserved=0,timelineFailed=0;
+    const candidates=Object.entries(scores).filter(([id,s])=>{
+      if(!s.eventId||!/^\d+$/.test(s.eventId))return false;
+      const fixture=matches.find(m=>m.id===id);
+      if(!fixture||Date.parse(fixture.kickoff)<now-5*60*MINUTE)return false;
+      if(s.status==="finished"&&s.timelineCheckedAt&&Date.parse(s.timelineCheckedAt)>=Date.parse(s.observedAt??""))return false;
+      return now-(Date.parse(s.timelineAttemptAt??"")||0)>=5*MINUTE;
+    }).sort((a,b)=>(Date.parse(a[1].timelineAttemptAt??"")||0)-(Date.parse(b[1].timelineAttemptAt??"")||0));
+    if(!rateLimited)for(const [id,s] of candidates.slice(0,3)){
+      if(Date.now()-now>44_000)break;
+      timelinePolled++;
+      s.timelineAttemptAt=at;
+      try{
+        const k=Deno.env.get("THESPORTSDB_KEY")||"123";
+        const r=await fetch("https://www.thesportsdb.com/api/v1/json/"+encodeURIComponent(k)+"/lookuptimeline.php?id="+s.eventId,{signal:AbortSignal.timeout(3500)});
+        if(r.status===429){timelineFailed++;break;}
+        if(!r.ok)throw Error("timeline HTTP "+r.status);
+        const events=parseTimeline(await r.json(),s.eventId!);
+        if(events){scores[id]={...s,events,timelineCheckedAt:new Date().toISOString(),timelineLimited:true};timelineObserved++;}
+      }catch{timelineFailed++;}
+    }
+    const {data:done,error}=await db.rpc("rinvalo_finish_live_worker",{p_lease:lease,p_scores:scores,p_rounds:rounds,p_coverage:{groups:wanted.size,polled,successful,failed,observed,timelinePolled,timelineObserved,timelineFailed},p_checked_at:at});
     if(error||!done) throw Error("publication failed");
-    return json({ok:true,groups:wanted.size,successful,failed,observed});
+    return json({ok:true,groups:wanted.size,successful,failed,observed,timelinePolled,timelineObserved,timelineFailed});
   }catch(e){
     console.warn("Live collector failed",e instanceof Error?e.message:"unknown");
     return json({error:"collector failed"},503);
