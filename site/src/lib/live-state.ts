@@ -41,7 +41,10 @@ export function readLiveScores(value: unknown): Record<string, LiveScore> | null
     if (!goodGoal(s.hg) || !goodGoal(s.ag)) continue;
     if (s.observedAt !== undefined && (typeof s.observedAt !== "string" || !Number.isFinite(Date.parse(s.observedAt)))) continue;
     if (s.minute != null && (!Number.isInteger(s.minute) || s.minute < 0 || s.minute > 130)) continue;
-    out[id] = s;
+    // Keep valid score even when optional timeline metadata is malformed.
+    const {events,...rest}=s;
+    const clean = Array.isArray(events) && events.length<=100 ? events.filter(e=>e&&typeof e==="object"&&typeof e.id==="string"&&/^\d{1,20}$/.test(e.id)&&["goal","yellow","red","substitution","var","missed-penalty"].includes(e.kind)&&[null,"home","away"].includes(e.side)&&(e.minute===null||(Number.isInteger(e.minute)&&e.minute>=0&&e.minute<=130))&&(e.extra===null||(Number.isInteger(e.extra)&&e.extra>=0&&e.extra<=99))&&(e.player===null||(typeof e.player==="string"&&e.player.length<=120))&&(e.relatedPlayer==null||(typeof e.relatedPlayer==="string"&&e.relatedPlayer.length<=120))) : undefined;
+    out[id] = {...rest,...(clean?{events:clean}:{})};
   }
   return out;
 }

@@ -12,6 +12,7 @@ import { Crest } from "@/components/Crest";
 import { FairOdds } from "@/components/FairOdds";
 import { GuessWidget } from "@/components/GuessWidget";
 import { LiveMatch } from "@/components/LiveMatch";
+import { MatchTimeline } from "@/components/MatchTimeline";
 import { LiveScoreHeader } from "@/components/LiveScoreHeader";
 import { MarketCompare } from "@/components/MarketCompare";
 import { ProbBar } from "@/components/ProbBar";
@@ -220,6 +221,7 @@ function renderMatch({ id, lang }: { id: string; lang: Lang }) {
 
       <div className="match-grid">
         <div className="stack">
+          <MatchTimeline id={m.id} kickoff={m.kickoff} home={h.name} away={a.name} lang={lang} status={m.status} />
           {p && !finished && (
             <LiveMatch id={m.id} kickoff={m.kickoff} lh={p.lh} la={p.la} status={m.status} hg={m.hg} ag={m.ag} home={h.short} away={a.short} lang={lang} />
           )}
