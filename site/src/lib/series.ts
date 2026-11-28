@@ -1,7 +1,6 @@
 import { getRatings, leagueMatches } from "./data";
 import { buildTable, tiebreakOf } from "./table";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readSiteJson } from "./site-data-context";
 import { SEASON } from "./leagues";
 
 export interface Point {
@@ -43,7 +42,7 @@ export function teamSeries(slug: string, league: string): TeamSeries {
 
   let rows: (string | number | null)[][] = [];
   try {
-    rows = JSON.parse(readFileSync(join(process.cwd(), "data", "stats-current.json"), "utf8"));
+    rows = readSiteJson<(string | number | null)[][]>("stats-current.json", []);
   } catch {}
   const games = rows
     .filter((r) => r[0] === league && r[1] === SEASON && (r[3] === slug || r[4] === slug) && r[11] != null && r[12] != null)

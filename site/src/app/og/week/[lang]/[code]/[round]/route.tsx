@@ -1,3 +1,4 @@
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
@@ -28,7 +29,7 @@ const png = (dir: string, slug: string) => {
 const C = { bg: "#0b1018", card: "#131a24", line: "#243042", ink: "#eef2f7", muted: "#8794a7", accent: "#ffb21e", good: "#4cc2ff" };
 const ROWS = 10;
 
-export async function GET(_: Request, { params }: { params: Promise<{ lang: string; code: string; round: string }> }) {
+async function handleGET(_: Request, { params }: { params: Promise<{ lang: string; code: string; round: string }> }) {
   const { lang: raw, code, round: r } = await params;
   const lang: Lang = raw === "en" ? "en" : "tr";
   const comp = leagueByCode(code) ?? cupByCode(code);
@@ -116,4 +117,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ lang: stri
     ),
     { width: 1080, height: 1350, fonts: FONTS, headers: { "Cache-Control": "public, max-age=600, s-maxage=3600, stale-while-revalidate=86400" } },
   );
+}
+
+export async function GET(...args: Parameters<typeof handleGET>) {
+  return withRuntimeSiteData(() => handleGET(...args));
 }

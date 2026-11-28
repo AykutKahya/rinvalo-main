@@ -1,3 +1,4 @@
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
@@ -27,7 +28,7 @@ function crest(slug: string): string | null {
 // Night palette from globals.css.
 const C = { bg: "#0b1018", card: "#131a24", line: "#243042", ink: "#eef2f7", muted: "#8794a7", home: "#ffb21e", draw: "#4b5a70", away: "#4cc2ff" };
 
-export async function GET(req: Request, { params }: { params: Promise<{ lang: string; id: string }> }) {
+async function handleGET(req: Request, { params }: { params: Promise<{ lang: string; id: string }> }) {
   const { lang: raw, id } = await params;
   const lang: Lang = raw === "en" ? "en" : "tr";
   const m = getMatch(id.replace(/\.png$/, ""));
@@ -115,4 +116,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ lang: st
     ),
     { width: 1200, height: 630, fonts: FONTS, headers: { "Cache-Control": "public, max-age=600, s-maxage=86400, stale-while-revalidate=604800" } },
   );
+}
+
+export async function GET(...args: Parameters<typeof handleGET>) {
+  return withRuntimeSiteData(() => handleGET(...args));
 }

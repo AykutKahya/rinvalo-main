@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import type { Metadata } from "next";
 import { AnalysisNav } from "@/components/AnalysisNav";
 import { Paged } from "@/components/Pager";
@@ -15,7 +17,7 @@ export function surprisesMetadata(lang: Lang): Metadata {
 
 const top = (p: number[]) => p.indexOf(Math.max(...p));
 
-export function Surprises({ lang }: { lang: Lang }) {
+function renderSurprises({ lang }: { lang: Lang }) {
   const d = dict(lang);
   const t = d.surprises;
   const { pct } = fmt(lang);
@@ -83,4 +85,10 @@ export function Surprises({ lang }: { lang: Lang }) {
       </div>
     </>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function Surprises(props: Parameters<typeof renderSurprises>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderSurprises(props));
 }

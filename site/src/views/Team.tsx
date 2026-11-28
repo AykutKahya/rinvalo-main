@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SectionNav } from "@/components/SectionNav";
@@ -27,13 +29,13 @@ export function teamParams() {
   return [] as { slug: string }[];
 }
 
-export function teamMetadata(slug: string, lang: Lang): Metadata {
+function renderteamMetadata(slug: string, lang: Lang): Metadata {
   const n = team(slug, lang).name;
   const t = dict(lang).team;
   return { title: t.title(n), description: t.description(n), alternates: alternates(lang, "team", `/${slug}`) };
 }
 
-export function Team({ slug, lang }: { slug: string; lang: Lang }) {
+function renderTeam({ slug, lang }: { slug: string; lang: Lang }) {
   const entry = seasonTeams().find((t) => t.slug === slug);
   if (!entry) notFound();
   const f = fmt(lang);
@@ -194,4 +196,15 @@ export function Team({ slug, lang }: { slug: string; lang: Lang }) {
       </div>
     </>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function Team(props: Parameters<typeof renderTeam>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderTeam(props));
+}
+
+export async function teamMetadata(...args: Parameters<typeof renderteamMetadata>): Promise<Metadata> {
+  await connection();
+  return withRuntimeSiteData(() => renderteamMetadata(...args));
 }

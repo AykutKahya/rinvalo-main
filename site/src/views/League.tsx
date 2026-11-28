@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { crumbs, JsonLd } from "@/components/JsonLd";
@@ -108,7 +110,7 @@ function CupPage({ cup, lang }: { cup: Cup; lang: Lang }) {
   );
 }
 
-export function League({ code: raw, lang }: { code: string; lang: Lang }) {
+function renderLeague({ code: raw, lang }: { code: string; lang: Lang }) {
   const cup = cupByCode(raw);
   if (cup) return <CupPage cup={cup} lang={lang} />;
   const league = leagueByCode(raw);
@@ -187,4 +189,10 @@ export function League({ code: raw, lang }: { code: string; lang: Lang }) {
       />
     </>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function League(props: Parameters<typeof renderLeague>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderLeague(props));
 }

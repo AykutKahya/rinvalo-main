@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Crest, LeagueMark } from "@/components/Crest";
@@ -11,7 +13,7 @@ export function leaguesMetadata(lang: Lang): Metadata {
   return { title: dict(lang).leagues.title, alternates: alternates(lang, "leagues") };
 }
 
-export function Leagues({ lang }: { lang: Lang }) {
+function renderLeagues({ lang }: { lang: Lang }) {
   const t = dict(lang).leagues;
   const f = fmt(lang);
   const p = paths(lang);
@@ -113,4 +115,10 @@ export function Leagues({ lang }: { lang: Lang }) {
       </Link>
     </>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function Leagues(props: Parameters<typeof renderLeagues>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderLeagues(props));
 }

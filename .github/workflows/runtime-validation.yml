@@ -26,4 +26,5 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: node --import tsx scripts/runtime-matches.ts
+      - run: node --import tsx scripts/runtime-site.ts
       - run: npm run build:seed

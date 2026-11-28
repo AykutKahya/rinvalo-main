@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -79,7 +81,7 @@ export function highlights(games: MatchView[]) {
   };
 }
 
-export function Week({ code, round: raw, lang }: { code: string; round: string; lang: Lang }) {
+function renderWeek({ code, round: raw, lang }: { code: string; round: string; lang: Lang }) {
   if (!valid(code, raw)) notFound();
   const round = Number(raw);
   const d = dict(lang);
@@ -190,4 +192,10 @@ export function Week({ code, round: raw, lang }: { code: string; round: string; 
       </p>
     </>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function Week(props: Parameters<typeof renderWeek>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderWeek(props));
 }

@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import Link from "next/link";
 import { fmt } from "@/lib/format";
 import { dict, paths, type Lang } from "@/lib/i18n";
@@ -7,7 +9,7 @@ import { team } from "@/lib/teams";
 import { Crest } from "./Crest";
 
 /** Home page card: the biggest moves since yesterday. */
-export function Pulse({ lang, now }: { lang: Lang; now: number }) {
+function renderPulse({ lang, now }: { lang: Lang; now: number }) {
   const items = pulse(now);
   if (!items.length) return null;
   const h = dict(lang).home;
@@ -77,4 +79,10 @@ export function Pulse({ lang, now }: { lang: Lang; now: number }) {
       </div>
     </div>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function Pulse(props: Parameters<typeof renderPulse>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderPulse(props));
 }
