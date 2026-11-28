@@ -8,6 +8,8 @@ import { fmt } from "@/lib/format";
 import { dict, type Lang } from "@/lib/i18n";
 import { useFavorites } from "./favorites";
 import { MatchRow } from "./MatchRow";
+import { useClock,useLive,inPlayWindow } from "./useLive";
+import { applyLiveScore } from "@/lib/live-state";
 
 /**
  * Steps through a league's matchdays or a cup's stages. `labels[i]` names `rounds[i]`. A league page
@@ -22,7 +24,9 @@ export function RoundBrowser({ matches, rounds, labels, initial, lang, weekBase,
   const { favorites } = useFavorites();
   const t = dict(lang);
   const f = fmt(lang);
-  const list = matches.filter((m) => m.round === round).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
+  const clock=useClock();
+  const live=useLive(clock!==null && matches.some(m=>m.round===round && m.status!=="finished" && m.status!=="postponed" && inPlayWindow(m.kickoff,clock)));
+  const list = matches.filter((m) => m.round === round).map(m=>applyLiveScore(m,live[m.id])).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   const byDay = new Map<string, MatchView[]>();
   for (const m of list) {
     const k = f.longDay(m.kickoff);
@@ -57,7 +61,7 @@ export function RoundBrowser({ matches, rounds, labels, initial, lang, weekBase,
                 </span>
           </div>
           {ms.map((m) => (
-            <MatchRow key={m.id} m={m} favorites={favorites} lang={lang} />
+            <MatchRow key={m.id} m={m} favorites={favorites} lang={lang} live={live[m.id]} now={clock} />
           ))}
         </div>
       ))}

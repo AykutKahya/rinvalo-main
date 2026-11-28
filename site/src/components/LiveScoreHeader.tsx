@@ -15,8 +15,9 @@ export function LiveScoreHeader({ id, kickoff, status, lang, prediction, childre
     || status === "finished" || status === "postponed") return <>{children}</>;
   const t = dict(lang);
   return <>
-    <span className="mh-label">{score.status === "finished" ? t.match.result : t.row.live}</span>
+    <span className="mh-label">{score.status === "finished" ? t.match.result : score.phase === "half" ? (lang === "tr" ? "Devre arası" : "Half-time") : score.minute != null ? `${score.minute}${score.extra ? "+" + score.extra : ""}′` : t.row.live}</span>
     <span className="mh-score" aria-live="polite">{score.hg}-{score.ag}</span>
+    {score.status === "live" && score.observedAt && now !== null && now - Date.parse(score.observedAt) > 180_000 && <small className="muted">{lang === "tr" ? "Son bilinen skor" : "Last known score"}</small>}
     {prediction && <span className="mh-pick">{t.match.ourPick(prediction)}</span>}
   </>;
 }

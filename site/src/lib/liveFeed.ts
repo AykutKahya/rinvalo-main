@@ -1,21 +1,23 @@
 import { getMatches } from "./data";
+import { readLiveScores } from "./live-state";
 import { getRuntimeMatches } from "./runtime-matches";
 import { CUPS, LEAGUES, TSDB_SEASON } from "./leagues";
 import { resolveTeam } from "./teams";
 
-export type LiveScore = { status: "live" | "finished" | "scheduled"; hg: number | null; ag: number | null };
+import { parseScore, type ProviderEvent, type LiveScore } from "./live-provider";
+export type { LiveScore } from "./live-provider";
 
 const KEY = process.env.THESPORTSDB_KEY || "123";
 const TSDB: Record<string, number> = Object.fromEntries([...LEAGUES, ...CUPS].map((c) => [c.code, c.tsdb]));
 
-type Event = { strHomeTeam: string; strAwayTeam: string; intHomeScore: string | null; intAwayScore: string | null; strStatus: string | null; intRound: string | null };
+type Event = ProviderEvent & { strHomeTeam: string; strAwayTeam: string };
 
 /**
  * Current scores of games that are under way (kicked off up to 3 hours ago). One request per
  * league round in play; the route that serves this is cached for a minute, so the source sees a
  * few requests per minute however many people are watching.
  */
-export async function fetchLive(now = Date.now()): Promise<Record<string, LiveScore>> {
+async function fetchProviderLive(now: number): Promise<Record<string, LiveScore>> {
   const snapshot = await getRuntimeMatches();
   const matches = snapshot?.matches ?? getMatches();
   const active = matches.filter((m) => {
@@ -46,13 +48,53 @@ export async function fetchLive(now = Date.now()): Promise<Record<string, LiveSc
           const away = resolveTeam(e.strAwayTeam);
           const id = home && away ? wanted.get(`${league}:${round}:${home}:${away}`) : undefined;
           if (!id) continue;
-          const s = (e.strStatus ?? "").toLowerCase();
-          const scored = e.intHomeScore !== null && e.intHomeScore !== "" && e.intAwayScore !== null && e.intAwayScore !== "";
-          const status = /^(ft|aet|pen|match finished|finished)/.test(s) ? "finished" : /^(1h|2h|ht|et|live|p)$/.test(s) || scored ? "live" : "scheduled";
-          out[id] = { status, hg: scored ? Number(e.intHomeScore) : null, ag: scored ? Number(e.intAwayScore) : null };
+          const score = parseScore(e, now);
+          if (score) out[id] = score;
         }
       } catch (error) { console.warn("Live source unavailable", league, round, error instanceof Error ? error.message : error); }
     }),
   );
   return out;
+}
+
+// All production clients share the central collector; an outage must not fan out to the provider.
+type CentralFeed={scores:Record<string,LiveScore>;checkedAt:string};
+// Do not use the persistent Next Data Cache for the scoreboard: stale-while-revalidate
+// can mask a newer database observation. Keep only a bounded in-process coalescing window.
+async function centralRead(url:string,key:string):Promise<CentralFeed>{
+  const res=await fetch(url+"/rest/v1/rinvalo_live_feed?id=eq.1&select=scores,checked_at",{
+    headers:{apikey:key},cache:"no-store",signal:AbortSignal.timeout(4000),
+  });
+  if(!res.ok)throw Error("Central scoreboard HTTP "+res.status);
+  const rows=await res.json() as {scores:unknown;checked_at:string|null}[];
+  const row=rows[0],scores=readLiveScores(row?.scores);
+  if(!row?.checked_at||!Number.isFinite(Date.parse(row.checked_at))||!scores)throw Error("Invalid central scoreboard");
+  return {scores,checkedAt:row.checked_at};
+}
+let lastGood:CentralFeed|undefined;
+let pendingCentral:Promise<CentralFeed>|undefined;
+let freshUntil=0;
+async function getCentral(url:string,key:string):Promise<CentralFeed>{
+  if(lastGood&&Date.now()<freshUntil)return lastGood;
+  if(pendingCentral)return pendingCentral;
+  const task=centralRead(url,key).then(row=>{
+    if(!lastGood||Date.parse(row.checkedAt)>=Date.parse(lastGood.checkedAt))lastGood=row;
+    freshUntil=Date.now()+10_000;
+    return lastGood!;
+  }).catch(err=>{
+    if(lastGood){freshUntil=Date.now()+15_000;return lastGood;}
+    throw err;
+  });
+  pendingCentral=task;
+  try{return await task;}finally{if(pendingCentral===task)pendingCentral=undefined;}
+}
+export async function fetchLive(now=Date.now()):Promise<Record<string,LiveScore>>{
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if(url&&key){
+    const feed=await getCentral(url,key);
+    if(now-Date.parse(feed.checkedAt)>24*3600_000)throw Error("Central scoreboard expired");
+    return feed.scores;
+  }
+  // Local/seed environments without Supabase remain usable.
+  return fetchProviderLive(now);
 }

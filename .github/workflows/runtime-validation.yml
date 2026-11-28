@@ -4,13 +4,16 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - 'supabase/functions/live-collector/**'
+      - 'supabase/live-collector-setup.sql'
       - '.github/workflows/runtime-validation.yml'
+      - '.github/workflows/live-health.yml'
 permissions:
   contents: read
 jobs:
   validate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: site
@@ -25,6 +28,40 @@ jobs:
       - run: npx next typegen
       - run: npm run typecheck
       - run: npm test
+      - name: Verify collector parser is identical to the tested site parser
+        run: cmp src/lib/live-provider.ts ../supabase/functions/live-collector/provider.ts
       - run: node --import tsx scripts/runtime-matches.ts
       - run: node --import tsx scripts/runtime-site.ts
       - run: npm run build:seed
+      - name: Install isolated browser test runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/rinvalo-browser" --no-audit --no-fund playwright@1.56.1
+          ln -s "$RUNNER_TEMP/rinvalo-browser/node_modules/playwright" node_modules/playwright
+          "$RUNNER_TEMP/rinvalo-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Desktop mobile and outage tests; bounded local load
+        run: |
+          npm run start -- --hostname 127.0.0.1 --port 3100 > /tmp/rinvalo-test-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; tail -60 /tmp/rinvalo-test-server.log' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3100/ > /dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/verify-browser.mjs
+          node scripts/verify-load.mjs
+      - name: Real read-only Realtime browser test
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          # The existing bot config contains only public browser credentials.
+          export NEXT_PUBLIC_SUPABASE_URL="$(sed -n 's/^ *NEXT_PUBLIC_SUPABASE_URL: *//p' ../.github/workflows/rinvalo-site-bot.yml | head -1)"
+          export NEXT_PUBLIC_SUPABASE_ANON_KEY="$(sed -n 's/^ *NEXT_PUBLIC_SUPABASE_ANON_KEY: *//p' ../.github/workflows/rinvalo-site-bot.yml | head -1)"
+          test -n "$NEXT_PUBLIC_SUPABASE_URL" && test -n "$NEXT_PUBLIC_SUPABASE_ANON_KEY"
+          npx next build
+          npm run start -- --hostname 127.0.0.1 --port 3101 > /tmp/rinvalo-realtime-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; tail -40 /tmp/rinvalo-realtime-server.log' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3101/ > /dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/verify-realtime.mjs

@@ -6,7 +6,7 @@ import { dict, type Lang } from "@/lib/i18n";
 import { liveOdds, minutePlayed } from "@/lib/live";
 
 /** In-play 1-X-2 for a live match, recalculated every minute in the browser. */
-export function LiveOdds({ kickoff, lh, la, hg, ag, home, away, lang }: { kickoff: string; lh: number; la: number; hg: number; ag: number; home: string; away: string; lang: Lang }) {
+export function LiveOdds({ kickoff, lh, la, hg, ag, home, away, lang, reportedMinute }: { kickoff: string; lh: number; la: number; hg: number; ag: number; home: string; away: string; lang: Lang; reportedMinute?: number | null }) {
   const t = dict(lang).live;
   const { pct } = fmt(lang);
   const [now, setNow] = useState<number | null>(null);
@@ -16,7 +16,7 @@ export function LiveOdds({ kickoff, lh, la, hg, ag, home, away, lang }: { kickof
     return () => clearInterval(id);
   }, []);
   if (now === null) return null;
-  const minute = minutePlayed(kickoff, now);
+  const minute = reportedMinute ?? minutePlayed(kickoff, now);
   const p = liveOdds(lh, la, hg, ag, minute);
   const labels = [home, dict(lang).draw, away];
   return (
@@ -26,7 +26,7 @@ export function LiveOdds({ kickoff, lh, la, hg, ag, home, away, lang }: { kickof
           <span className="live-dot" aria-hidden="true" /> {t.title}
         </h2>
         <span className="pill live">
-          {hg}-{ag} · {t.minute(minute)}
+          {hg}-{ag} · {reportedMinute == null ? "~" : ""}{t.minute(minute)}
         </span>
       </div>
       <div className="pbar">
