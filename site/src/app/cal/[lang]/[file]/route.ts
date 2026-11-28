@@ -1,3 +1,4 @@
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import { getMatches, seasonTeams } from "@/lib/data";
 import { fmt } from "@/lib/format";
 import { dict, paths, roundLabel, type Lang } from "@/lib/i18n";
@@ -7,7 +8,7 @@ import { team } from "@/lib/teams";
 
 // One calendar per club and language, e.g. /cal/tr/galatasaray.ics. Calendar apps poll it, so a
 // subscriber gets every kick-off and Rinvalo's pick on their phone without an account.
-export const dynamic = "force-static";
+export const dynamic = "force-dynamic";
 // Built on first request rather than at deploy: hundreds of files would count against the ISR write quota.
 export const dynamicParams = true;
 
@@ -31,7 +32,7 @@ const fold = (line: string) => {
   return out.join("\r\n");
 };
 
-export async function GET(_: Request, { params }: { params: Promise<{ lang: string; file: string }> }) {
+async function handleGET(_: Request, { params }: { params: Promise<{ lang: string; file: string }> }) {
   const { lang: raw, file } = await params;
   const lang: Lang = raw === "en" ? "en" : "tr";
   const slug = file.replace(/\.ics$/, "");
@@ -83,4 +84,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ lang: stri
     .map(fold)
     .join("\r\n");
   return new Response(body + "\r\n", { headers: { "Content-Type": "text/calendar; charset=utf-8" } });
+}
+
+export async function GET(...args: Parameters<typeof handleGET>) {
+  return withRuntimeSiteData(() => handleGET(...args));
 }

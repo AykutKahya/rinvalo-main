@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,7 +14,7 @@ const PICK = /^(\d)-(\d)$/;
  * The link a visitor shares after making a pick. Link previews read this page's tags and show
  * the visitor's score on the share image; people who open it go straight on to the match page.
  */
-export function sharedPickMetadata(id: string, pick: string, lang: Lang): Metadata {
+function rendersharedPickMetadata(id: string, pick: string, lang: Lang): Metadata {
   const m = getMatch(id);
   if (!m || !PICK.test(pick)) return {};
   const title = dict(lang).sharePick.pickTitle(team(m.home, lang).name, pick, team(m.away, lang).name);
@@ -26,7 +28,7 @@ export function sharedPickMetadata(id: string, pick: string, lang: Lang): Metada
   };
 }
 
-export function SharedPick({ id, pick, lang }: { id: string; pick: string; lang: Lang }) {
+function renderSharedPick({ id, pick, lang }: { id: string; pick: string; lang: Lang }) {
   if (!getMatch(id) || !PICK.test(pick)) notFound();
   const to = paths(lang).matchOf(id);
   return (
@@ -35,4 +37,15 @@ export function SharedPick({ id, pick, lang }: { id: string; pick: string; lang:
       <Link href={to}>{dict(lang).sharePick.open}</Link>
     </div>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function SharedPick(props: Parameters<typeof renderSharedPick>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderSharedPick(props));
+}
+
+export async function sharedPickMetadata(...args: Parameters<typeof rendersharedPickMetadata>): Promise<Metadata> {
+  await connection();
+  return withRuntimeSiteData(() => rendersharedPickMetadata(...args));
 }

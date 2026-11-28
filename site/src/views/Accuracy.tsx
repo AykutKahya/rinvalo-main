@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CountUp } from "@/components/CountUp";
@@ -20,7 +22,7 @@ export function accuracyMetadata(lang: Lang): Metadata {
 const MODEL = "Rinvalo modeli";
 const MARKET = "Piyasa (maç öncesi oranlar)";
 
-export function Accuracy({ lang }: { lang: Lang }) {
+function renderAccuracy({ lang }: { lang: Lang }) {
   const d = dict(lang);
   const t = d.accuracy;
   const f = fmt(lang);
@@ -293,4 +295,10 @@ export function Accuracy({ lang }: { lang: Lang }) {
       </div>
     </>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function Accuracy(props: Parameters<typeof renderAccuracy>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderAccuracy(props));
 }

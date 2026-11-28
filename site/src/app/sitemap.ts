@@ -1,3 +1,4 @@
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import type { MetadataRoute } from "next";
 import { getMatches, getSeason, LEAGUES, seasonTeams } from "@/lib/data";
 import { paths } from "@/lib/i18n";
@@ -7,7 +8,7 @@ import { allWeeks } from "@/views/Week";
 const tr = paths("tr");
 const en = paths("en");
 
-export default function sitemap(): MetadataRoute.Sitemap {
+function renderSitemap(): MetadataRoute.Sitemap {
   const updated = getSeason().updatedAt || undefined;
   // One entry per page, in Turkish, with the English version as its hreflang alternate.
   const page = (trPath: string, enPath: string, priority: number): MetadataRoute.Sitemap[number] => ({
@@ -34,4 +35,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
   ];
   // English URLs get their own entries too, pointing back the same way.
   return pages.flatMap((p) => [p, { ...p, url: p.alternates!.languages!.en as string }]);
+}
+
+export const dynamic = "force-dynamic";
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  return withRuntimeSiteData(renderSitemap);
 }

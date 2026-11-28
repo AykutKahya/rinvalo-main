@@ -1,13 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // The bot uploads data/*.json to Supabase Storage and triggers a deploy; scripts/pull-data.mjs fetches
-  // it before the build, so pages can be static.
+  // Runtime football data comes from public Storage; bundled files are the outage fallback.
   poweredByHeader: false,
   // Two root layouts (Turkish and /en), so unmatched URLs need a global 404 page.
   experimental: { globalNotFound: true },
   // Share images, live scores and pages rendered on first visit read these files at runtime.
   outputFileTracingIncludes: {
+    "/*": ["./data/*.json"],
     "/mac/[id]": ["./data/*.json"],
     "/takim/[slug]": ["./data/*.json"],
     "/en/match/[id]": ["./data/*.json"],

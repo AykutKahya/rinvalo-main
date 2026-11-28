@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Metadata } from "next";
@@ -20,7 +22,7 @@ export function nationalMetadata(lang: Lang): Metadata {
 
 const outcome = (h: number, a: number) => (h > a ? 0 : h === a ? 1 : 2);
 
-export function National({ lang }: { lang: Lang }) {
+function renderNational({ lang }: { lang: Lang }) {
   const t = dict(lang).national;
   const f = fmt(lang);
   const { games, ratings } = getInternational();
@@ -152,4 +154,10 @@ export function National({ lang }: { lang: Lang }) {
       </div>
     </>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function National(props: Parameters<typeof renderNational>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderNational(props));
 }

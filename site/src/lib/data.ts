@@ -1,42 +1,8 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { cacheSiteValue as cache, readSiteJson as read } from "./site-data-context";
 import { isCup, LEAGUES, type LeagueCode } from "./leagues";
 import { outcomeOf, pickOf } from "./model";
 import { buildTable, tiebreakOf } from "./table";
 import type { Fixture, HistoryFile, Prediction, PredictionsFile, SeasonFile, SimulationFile } from "./types";
-
-const DATA = join(process.cwd(), "data");
-
-/**
- * Read once per process: the data never changes within a build or a deployment, and prerendering
- * hundreds of pages would otherwise parse the same megabytes of JSON for each of them.
- */
-function cache<T>(load: () => T): () => T {
-  let value: T | undefined;
-  let done = false;
-  return () => {
-    if (!done) {
-      value = load();
-      done = true;
-    }
-    return value as T;
-  };
-}
-
-/** A missing file is an empty one; a broken file stops the build instead of publishing an empty site. */
-function read<T>(name: string, fallback: T): T {
-  let text: string;
-  try {
-    text = readFileSync(join(DATA, name), "utf8");
-  } catch {
-    return fallback;
-  }
-  try {
-    return JSON.parse(text) as T;
-  } catch (err) {
-    throw new Error(`data/${name} bozuk: ${(err as Error).message}`);
-  }
-}
 
 export const getSeason = cache(() => read<SeasonFile>("season.json", { season: "", updatedAt: "", sources: {}, fixtures: [] }));
 export const getPredictions = cache(() => read<PredictionsFile>("predictions.json", { model: "", predictions: {} }).predictions);

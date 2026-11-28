@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import type { Metadata } from "next";
 import { Anton, Archivo } from "next/font/google";
 import Link from "next/link";
@@ -124,7 +126,7 @@ const EN: Copy = {
   },
 };
 
-export function Headlines({ lang }: { lang: Lang }) {
+function renderHeadlines({ lang }: { lang: Lang }) {
   const f = fmt(lang);
   const d = dict(lang);
   const t = d.headlines;
@@ -319,4 +321,10 @@ export function Headlines({ lang }: { lang: Lang }) {
       </div>
     </div>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function Headlines(props: Parameters<typeof renderHeadlines>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderHeadlines(props));
 }

@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import type { Metadata } from "next";
 import { AnalysisNav } from "@/components/AnalysisNav";
 import Link from "next/link";
@@ -16,7 +18,7 @@ export function analysisMetadata(lang: Lang): Metadata {
   return { title: t.title, description: t.description, alternates: alternates(lang, "analysis") };
 }
 
-export function Analysis({ lang }: { lang: Lang }) {
+function renderAnalysis({ lang }: { lang: Lang }) {
   const t = dict(lang).analysis;
   const f = fmt(lang);
   const p = paths(lang);
@@ -119,4 +121,10 @@ export function Analysis({ lang }: { lang: Lang }) {
       </div>
     </>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function Analysis(props: Parameters<typeof renderAnalysis>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderAnalysis(props));
 }

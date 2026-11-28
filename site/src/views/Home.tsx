@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import Link from "next/link";
 import { CountUp } from "@/components/CountUp";
 import { Crest } from "@/components/Crest";
@@ -21,7 +23,7 @@ import { TeamPair } from "@/components/TeamPair";
 
 const DAY = 86_400_000;
 
-export function Home({ lang }: { lang: Lang }) {
+function renderHome({ lang }: { lang: Lang }) {
   const f = fmt(lang);
   const t = dict(lang);
   const h = t.home;
@@ -248,4 +250,10 @@ export function Home({ lang }: { lang: Lang }) {
     </div>
     </>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function Home(props: Parameters<typeof renderHome>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderHome(props));
 }

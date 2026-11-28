@@ -1,5 +1,6 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import type { Metadata } from "next";
-import { getRuntimeMatch } from "@/lib/runtime-matches";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
@@ -48,8 +49,8 @@ export function matchParams() {
     .map((m) => ({ id: m.id }));
 }
 
-export async function matchMetadata(id: string, lang: Lang): Promise<Metadata> {
-  const m = await getRuntimeMatch(id);
+function rendermatchMetadata(id: string, lang: Lang): Metadata {
+  const m = getMatch(id);
   if (!m) return {};
   const t = dict(lang).match;
   const { pct } = fmt(lang);
@@ -65,8 +66,8 @@ export async function matchMetadata(id: string, lang: Lang): Promise<Metadata> {
   };
 }
 
-export async function Match({ id, lang }: { id: string; lang: Lang }) {
-  const m = await getRuntimeMatch(id);
+function renderMatch({ id, lang }: { id: string; lang: Lang }) {
+  const m = getMatch(id);
   if (!m) notFound();
   const f = fmt(lang);
   const t = dict(lang);
@@ -433,4 +434,15 @@ export async function Match({ id, lang }: { id: string; lang: Lang }) {
       </div>
     </article>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function Match(props: Parameters<typeof renderMatch>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderMatch(props));
+}
+
+export async function matchMetadata(...args: Parameters<typeof rendermatchMetadata>): Promise<Metadata> {
+  await connection();
+  return withRuntimeSiteData(() => rendermatchMetadata(...args));
 }

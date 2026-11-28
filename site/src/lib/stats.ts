@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readSiteJson } from "./site-data-context";
 import { cache } from "react";
 import { SEASON } from "./leagues";
 
@@ -22,7 +21,7 @@ export interface TeamStats {
 
 const read = cache((): StatRow[] => {
   try {
-    return JSON.parse(readFileSync(join(process.cwd(), "data", "stats-current.json"), "utf8")) as StatRow[];
+    return readSiteJson<StatRow[]>("stats-current.json", []);
   } catch {
     return [];
   }

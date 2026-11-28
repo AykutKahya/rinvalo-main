@@ -1,3 +1,4 @@
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
@@ -64,7 +65,7 @@ function dayRows(date: string, lang: Lang): Row[] {
   return [...national, ...clubs].sort((a, b) => a.rank - b.rank || a.kickoff.localeCompare(b.kickoff));
 }
 
-export async function GET(req: Request, { params }: { params: Promise<{ lang: string; date: string }> }) {
+async function handleGET(req: Request, { params }: { params: Promise<{ lang: string; date: string }> }) {
   const { lang: raw, date } = await params;
   const lang: Lang = raw === "en" ? "en" : "tr";
   const rows = /^\d{4}-\d{2}-\d{2}$/.test(date) ? dayRows(date, lang) : [];
@@ -143,3 +144,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ lang: st
 }
 
 const CACHE = "public, max-age=600, s-maxage=1800, stale-while-revalidate=3600";
+
+export async function GET(...args: Parameters<typeof handleGET>) {
+  return withRuntimeSiteData(() => handleGET(...args));
+}

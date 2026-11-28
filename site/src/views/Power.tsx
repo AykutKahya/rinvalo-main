@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { withRuntimeSiteData } from "@/lib/runtime-site";
 import type { Metadata } from "next";
 import { AnalysisNav } from "@/components/AnalysisNav";
 import Link from "next/link";
@@ -161,7 +163,7 @@ function Europe({ lang }: { lang: Lang }) {
   );
 }
 
-export function Power({ lang }: { lang: Lang }) {
+function renderPower({ lang }: { lang: Lang }) {
   const { leagues } = getRatings();
   const d = dict(lang);
   return (
@@ -184,4 +186,10 @@ export function Power({ lang }: { lang: Lang }) {
       />
     </>
   );
+}
+
+// Keep the view's calculations and its existing markup unchanged; only the data scope changes.
+export async function Power(props: Parameters<typeof renderPower>[0]) {
+  await connection();
+  return withRuntimeSiteData(() => renderPower(props));
 }
