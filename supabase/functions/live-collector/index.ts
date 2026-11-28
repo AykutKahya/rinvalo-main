@@ -26,7 +26,7 @@ Deno.serve(async req => {
     const snapshot = await res.json();
     if (snapshot.version !== 2 || !Array.isArray(snapshot.matches) || !snapshot.matches.length) throw Error("invalid fixture snapshot");
     const matches = (snapshot.matches as Fixture[]).filter(m=>typeof m.id==="string" && !!leagues[m.league] && Number.isFinite(Date.parse(m.kickoff)));
-    const {data:prev,error:readError}=await db.from("rinvalo_live_feed").select("scores,rounds").eq("id",1).single();
+    const {data:prev,error:readError}=await db.from("rinvalo_live_feed").select("scores,rounds,coverage").eq("id",1).single();
     if(readError) throw Error("state read failed");
     const scores:Record<string,LiveScore>={};
     const rounds:Record<string,string>={};
@@ -46,6 +46,8 @@ Deno.serve(async req => {
       if(prev.rounds?.[group]) rounds[group]=prev.rounds[group];
     }
     let successful=0, failed=0, observed=0, polled=0, rateLimited=false;
+    const priorBackoff=Date.parse(prev.coverage?.timelinePauseUntil??"")||0;
+    let timelinePauseUntil=priorBackoff>now?new Date(priorBackoff).toISOString():null;
     const groups=[...wanted.entries()].sort((a,b)=>(Date.parse(rounds[a[0]]??"")||0)-(Date.parse(rounds[b[0]]??"")||0)).slice(0,MAX_ROUNDS);
     for(const [group,fixtures] of groups) {
       const {league,round}=fixtures[0];
@@ -54,7 +56,7 @@ Deno.serve(async req => {
       try {
         const k=Deno.env.get("THESPORTSDB_KEY")||"123";
         const r=await fetch("https://www.thesportsdb.com/api/v1/json/"+encodeURIComponent(k)+"/eventsround.php?id="+leagues[league]+"&r="+round+"&s="+season,{signal:AbortSignal.timeout(5000)});
-        if(r.status===429){failed++;rateLimited=true;break;}
+        if(r.status===429){failed++;rateLimited=true;timelinePauseUntil=new Date(now+30*MINUTE).toISOString();break;}
         if(!r.ok) throw Error("provider HTTP "+r.status);
         const body=await r.json();
         if(!Array.isArray(body.events)) throw Error("empty provider response");
@@ -72,30 +74,31 @@ Deno.serve(async req => {
         }
       }catch{failed++;}
     }
-    // Score collection stays the priority. At most 3 extra free requests per minute;
-    // refresh a match every 5 minutes, oldest first, and never exceed the lease time.
+    // Score collection stays the priority. At most one extra request every five minutes.
+    // Any rate limit disables optional detail requests for 30 minutes.
     let timelinePolled=0,timelineObserved=0,timelineFailed=0;
     const candidates=Object.entries(scores).filter(([id,s])=>{
       if(!s.eventId||!/^\d+$/.test(s.eventId))return false;
       const fixture=matches.find(m=>m.id===id);
       if(!fixture||Date.parse(fixture.kickoff)<now-5*60*MINUTE)return false;
       if(s.status==="finished"&&s.timelineCheckedAt&&Date.parse(s.timelineCheckedAt)>=Date.parse(s.observedAt??""))return false;
-      return now-(Date.parse(s.timelineAttemptAt??"")||0)>=5*MINUTE;
+      return now-(Date.parse(s.timelineAttemptAt??"")||0)>=15*MINUTE;
     }).sort((a,b)=>(Date.parse(a[1].timelineAttemptAt??"")||0)-(Date.parse(b[1].timelineAttemptAt??"")||0));
-    if(!rateLimited)for(const [id,s] of candidates.slice(0,3)){
+    const latestAttempt=Math.max(0,...Object.values(scores).map(s=>Date.parse(s.timelineAttemptAt??"")||0));
+    if(!rateLimited&&!timelinePauseUntil&&failed===0&&now-latestAttempt>=5*MINUTE)for(const [id,s] of candidates.slice(0,1)){
       if(Date.now()-now>44_000)break;
       timelinePolled++;
       s.timelineAttemptAt=at;
       try{
         const k=Deno.env.get("THESPORTSDB_KEY")||"123";
         const r=await fetch("https://www.thesportsdb.com/api/v1/json/"+encodeURIComponent(k)+"/lookuptimeline.php?id="+s.eventId,{signal:AbortSignal.timeout(3500)});
-        if(r.status===429){timelineFailed++;break;}
+        if(r.status===429){timelineFailed++;timelinePauseUntil=new Date(now+30*MINUTE).toISOString();break;}
         if(!r.ok)throw Error("timeline HTTP "+r.status);
         const events=parseTimeline(await r.json(),s.eventId!);
         if(events){scores[id]={...s,events,timelineCheckedAt:new Date().toISOString(),timelineLimited:true};timelineObserved++;}
       }catch{timelineFailed++;}
     }
-    const {data:done,error}=await db.rpc("rinvalo_finish_live_worker",{p_lease:lease,p_scores:scores,p_rounds:rounds,p_coverage:{groups:wanted.size,polled,successful,failed,observed,timelinePolled,timelineObserved,timelineFailed},p_checked_at:at});
+    const {data:done,error}=await db.rpc("rinvalo_finish_live_worker",{p_lease:lease,p_scores:scores,p_rounds:rounds,p_coverage:{groups:wanted.size,polled,successful,failed,observed,timelinePolled,timelineObserved,timelineFailed,timelinePauseUntil},p_checked_at:at});
     if(error||!done) throw Error("publication failed");
     return json({ok:true,groups:wanted.size,successful,failed,observed,timelinePolled,timelineObserved,timelineFailed});
   }catch(e){
