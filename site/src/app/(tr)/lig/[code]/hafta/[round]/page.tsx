@@ -1,8 +1,5 @@
-import { Week, weekMetadata, weekParams } from "@/views/Week";
+import { Week, weekMetadata } from "@/views/Week";
 
-export const generateStaticParams = weekParams;
-// Rounds away from today are rendered on first visit and kept until the next deploy.
-export const dynamicParams = true;
 
 export async function generateMetadata({ params }: PageProps<"/lig/[code]/hafta/[round]">) {
   const { code, round } = await params;
@@ -13,3 +10,6 @@ export default async function Page({ params }: PageProps<"/lig/[code]/hafta/[rou
   const { code, round } = await params;
   return <Week code={code} round={round} lang="tr" />;
 }
+
+// All data-dependent routes render per request, not on first-visit ISR.
+export const dynamic = "force-dynamic";

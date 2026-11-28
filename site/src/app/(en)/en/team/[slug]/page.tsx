@@ -1,8 +1,5 @@
-import { Team, teamMetadata, teamParams } from "@/views/Team";
+import { Team, teamMetadata } from "@/views/Team";
 
-export const generateStaticParams = teamParams;
-// Pages outside the build window are rendered on first visit and kept until the next deploy.
-export const dynamicParams = true;
 
 export async function generateMetadata({ params }: PageProps<"/en/team/[slug]">) {
   return teamMetadata((await params).slug, "en");
@@ -11,3 +8,6 @@ export async function generateMetadata({ params }: PageProps<"/en/team/[slug]">)
 export default async function Page({ params }: PageProps<"/en/team/[slug]">) {
   return <Team slug={(await params).slug} lang="en" />;
 }
+
+// All data-dependent routes render per request, not on first-visit ISR.
+export const dynamic = "force-dynamic";
