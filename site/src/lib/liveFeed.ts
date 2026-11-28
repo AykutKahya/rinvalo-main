@@ -1,4 +1,5 @@
 import { getMatches } from "./data";
+import { getRuntimeMatches } from "./runtime-matches";
 import { CUPS, LEAGUES, TSDB_SEASON } from "./leagues";
 import { resolveTeam } from "./teams";
 
@@ -15,7 +16,9 @@ type Event = { strHomeTeam: string; strAwayTeam: string; intHomeScore: string | 
  * few requests per minute however many people are watching.
  */
 export async function fetchLive(now = Date.now()): Promise<Record<string, LiveScore>> {
-  const active = getMatches().filter((m) => {
+  const snapshot = await getRuntimeMatches();
+  const matches = snapshot?.matches ?? getMatches();
+  const active = matches.filter((m) => {
     const k = Date.parse(m.kickoff);
     return m.status !== "finished" && m.status !== "postponed" && k < now + 5 * 60_000 && k > now - 3 * 3600_000;
   });
@@ -23,6 +26,12 @@ export async function fetchLive(now = Date.now()): Promise<Record<string, LiveSc
   for (const m of active) rounds.set(`${m.league}:${m.round}`, { league: m.league, round: m.round });
   const wanted = new Map(active.map((m) => [`${m.league}:${m.round}:${m.home}:${m.away}`, m.id]));
   const out: Record<string, LiveScore> = {};
+  for (const m of matches) {
+    const k = Date.parse(m.kickoff);
+    if (m.status === "finished" && m.hg !== null && m.ag !== null && k > now - 24 * 3600_000 && k <= now) {
+      out[m.id] = { status: "finished", hg: m.hg, ag: m.ag };
+    }
+  }
   await Promise.all(
     [...rounds.values()].map(async ({ league, round }) => {
       try {
@@ -30,7 +39,7 @@ export async function fetchLive(now = Date.now()): Promise<Record<string, LiveSc
           signal: AbortSignal.timeout(8000),
           cache: "no-store",
         });
-        if (!res.ok) return;
+        if (!res.ok) { console.warn("Live source HTTP", res.status, league, round); return; }
         const { events } = (await res.json()) as { events: Event[] | null };
         for (const e of events ?? []) {
           const home = resolveTeam(e.strHomeTeam);
@@ -42,7 +51,7 @@ export async function fetchLive(now = Date.now()): Promise<Record<string, LiveSc
           const status = /^(ft|aet|pen|match finished|finished)/.test(s) ? "finished" : /^(1h|2h|ht|et|live|p)$/.test(s) || scored ? "live" : "scheduled";
           out[id] = { status, hg: scored ? Number(e.intHomeScore) : null, ag: scored ? Number(e.intAwayScore) : null };
         }
-      } catch {}
+      } catch (error) { console.warn("Live source unavailable", league, round, error instanceof Error ? error.message : error); }
     }),
   );
   return out;

@@ -11,11 +11,14 @@ import { ConfidenceDot } from "./Confidence";
 import { LeagueMark } from "./Crest";
 import { useFavorites } from "./favorites";
 import { MatchRow } from "./MatchRow";
-import { inPlayWindow, useLive } from "./useLive";
+import { inPlayWindow, useLive, useClock } from "./useLive";
+import { useRuntimeMatches } from "./useRuntimeMatches";
+import { applyLiveScore } from "@/lib/live-state";
 
 type Filter = "all" | "fav" | string;
 
-export function MatchBrowser({ matches, leagues, initialDay, lang }: { matches: MatchView[]; leagues: Comp[]; initialDay: string; lang: Lang }) {
+export function MatchBrowser({ matches: initialMatches, leagues, initialDay, lang }: { matches: MatchView[]; leagues: Comp[]; initialDay: string; lang: Lang }) {
+  const matches = useRuntimeMatches(initialMatches);
   const { dayKey, dayNum, shortDay } = fmt(lang);
   const t = dict(lang);
   const b = t.browser;
@@ -37,7 +40,8 @@ export function MatchBrowser({ matches, leagues, initialDay, lang }: { matches: 
       const next = [...days].sort().find((d) => d >= t);
       if (next) setDay(next);
     }
-  }, [matches, dayKey]);
+  // Select today only on first mount; runtime refreshes must not reset a visitor’s chosen day.
+  }, [dayKey]);
 
   const days = useMemo(() => {
     const map = new Map<string, string>();
@@ -49,13 +53,15 @@ export function MatchBrowser({ matches, leagues, initialDay, lang }: { matches: 
   }, [matches, dayKey]);
 
   // Live scores for the chosen day's games that are on, without rebuilding the site.
-  const [clock, setClock] = useState<number | null>(null);
-  useEffect(() => setClock(Date.now()), [day]);
+  const clock = useClock();
+  useEffect(() => { if (clock !== null) setToday(dayKey(clock)); }, [clock, dayKey]);
+  useEffect(() => {
+    if (days.length && !days.some(([d]) => d === day)) {
+      setDay(days.find(([d]) => d >= today)?.[0] ?? days[days.length - 1][0]);
+    }
+  }, [days, day, today]);
   const live = useLive(clock !== null && matches.some((m) => dayKey(m.kickoff) === day && m.status !== "finished" && inPlayWindow(m.kickoff, clock)));
-  const withLive = matches.map((m) => {
-    const s = live[m.id];
-    return s && s.status !== "scheduled" ? { ...m, status: s.status, hg: s.hg, ag: s.ag } : m;
-  });
+  const withLive = matches.map(m => applyLiveScore(m, live[m.id]));
 
   const visible = withLive.filter((m) => {
     if (dayKey(m.kickoff) !== day) return false;

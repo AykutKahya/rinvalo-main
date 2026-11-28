@@ -10,6 +10,7 @@ import { Crest } from "@/components/Crest";
 import { FairOdds } from "@/components/FairOdds";
 import { GuessWidget } from "@/components/GuessWidget";
 import { LiveMatch } from "@/components/LiveMatch";
+import { LiveScoreHeader } from "@/components/LiveScoreHeader";
 import { MarketCompare } from "@/components/MarketCompare";
 import { ProbBar } from "@/components/ProbBar";
 import { ScoreGrid } from "@/components/ScoreGrid";
@@ -157,6 +158,7 @@ export function Match({ id, lang }: { id: string; lang: Lang }) {
             {hi >= 0 && <small lang={lang}>{tm.position(hi + 1)}</small>}
           </Link>
           <div className="mh-center">
+            <LiveScoreHeader id={m.id} kickoff={m.kickoff} status={m.status} lang={lang}>
             {finished ? (
               <>
                 <span className="mh-label">{tm.result}</span>
@@ -182,6 +184,7 @@ export function Match({ id, lang }: { id: string; lang: Lang }) {
                 <ConfidencePill level={p?.confidence} lang={lang} />
               </>
             )}
+            </LiveScoreHeader>
           </div>
           <Link href={path.teamOf(m.away)} className="mh-team" lang={langOf(m.away)}>
             <Crest slug={m.away} size="lg" />
