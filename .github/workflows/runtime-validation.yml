@@ -49,3 +49,19 @@ jobs:
           done
           node scripts/verify-browser.mjs
           node scripts/verify-load.mjs
+      - name: Real read-only Realtime browser test
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          # The existing bot config contains only public browser credentials.
+          export NEXT_PUBLIC_SUPABASE_URL="$(sed -n 's/^ *NEXT_PUBLIC_SUPABASE_URL: *//p' ../.github/workflows/rinvalo-site-bot.yml | head -1)"
+          export NEXT_PUBLIC_SUPABASE_ANON_KEY="$(sed -n 's/^ *NEXT_PUBLIC_SUPABASE_ANON_KEY: *//p' ../.github/workflows/rinvalo-site-bot.yml | head -1)"
+          test -n "$NEXT_PUBLIC_SUPABASE_URL" && test -n "$NEXT_PUBLIC_SUPABASE_ANON_KEY"
+          npx next build
+          npm run start -- --hostname 127.0.0.1 --port 3101 > /tmp/rinvalo-realtime-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; tail -40 /tmp/rinvalo-realtime-server.log' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3101/ > /dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/verify-realtime.mjs
