@@ -38,6 +38,14 @@ function strip(v) {
 function same(name) {
   const before = join(dir, "data", name);
   if (!existsSync(before)) return false;
+  // Prediction timestamps determine whether a prediction can legitimately be graded.
+  if (name === "runtime-matches.json") {
+    try {
+      const a = JSON.parse(readFileSync(before, "utf8"));
+      const b = JSON.parse(readFileSync(join("data", name), "utf8"));
+      return JSON.stringify(a.matches) === JSON.stringify(b.matches);
+    } catch { return false; }
+  }
   try {
     return JSON.stringify(strip(JSON.parse(readFileSync(before, "utf8")))) === JSON.stringify(strip(JSON.parse(readFileSync(join("data", name), "utf8"))));
   } catch {
@@ -88,9 +96,11 @@ if (mode === "snapshot") {
   writeFileSync(join(dir, "assets.sha"), assetsHash());
 } else if (mode === "push") {
   if (!process.env.SUPABASE_URL || !process.env.RINVALO_UPLOAD_TOKEN) throw new Error("SUPABASE_URL ve RINVALO_UPLOAD_TOKEN gerekli");
+  // Produce a compact coherent runtime view from the final engine output.
+  execFileSync(process.execPath, ["--import", "tsx", "scripts/runtime-matches.ts"], { stdio: "inherit" });
   const changed = readdirSync("data").filter((n) => n.endsWith(".json") && !GIT_ONLY.has(n) && !same(n));
   // Upload the small files first and the big ones last; the site reads them as one set at build time.
-  changed.sort((a, b) => readFileSync(join("data", a)).length - readFileSync(join("data", b)).length);
+  changed.sort((a, b) => a === "runtime-matches.json" ? 1 : b === "runtime-matches.json" ? -1 : readFileSync(join("data", a)).length - readFileSync(join("data", b)).length);
   // Never publish a file that lost a big part of its records; the site keeps the last good set.
   // A new season starts with short files on purpose.
   const seasonOf = (d) => { try { return JSON.parse(readFileSync(join(d, "season.json"), "utf8")).season; } catch { return null; } };

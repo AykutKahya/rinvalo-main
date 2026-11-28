@@ -7,9 +7,11 @@ import { dict, paths, type Lang } from "@/lib/i18n";
 import { team } from "@/lib/teams";
 import { Crest } from "./Crest";
 import { useFavorites } from "./favorites";
+import { useRuntimeMatches } from "./useRuntimeMatches";
 
 /** The next game of each favourite team, at the top of the home page. */
-export function FavoritesStrip({ matches, lang }: { matches: MatchView[]; lang: Lang }) {
+export function FavoritesStrip({ matches: initialMatches, lang }: { matches: MatchView[]; lang: Lang }) {
+  const matches = useRuntimeMatches(initialMatches);
   const { favorites } = useFavorites();
   if (!favorites.length) return null;
   const f = fmt(lang);
