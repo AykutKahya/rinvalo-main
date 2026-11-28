@@ -1,0 +1,35 @@
+name: Publish current runtime data
+# One controlled bootstrap from the current Storage files, without calling any football provider.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/runtime-publication.yml']
+  workflow_dispatch:
+concurrency:
+  group: rinvalo-site-bot
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: site
+    env:
+      SUPABASE_URL: https://cmwfmjbygorsjjopngky.supabase.co
+      NEXT_PUBLIC_SUPABASE_URL: https://cmwfmjbygorsjjopngky.supabase.co
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Read current public data without updating the provider
+        run: node scripts/bootstrap-runtime.mjs prepare
+      - name: Publish only the two validated runtime files
+        env:
+          RINVALO_UPLOAD_TOKEN: ${{ secrets.RINVALO_UPLOAD_TOKEN }}
+        run: node scripts/bootstrap-runtime.mjs publish
