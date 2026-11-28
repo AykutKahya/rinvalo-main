@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - 'supabase/functions/live-collector/**'
+      - 'supabase/live-collector-setup.sql'
       - '.github/workflows/runtime-validation.yml'
 permissions:
   contents: read
@@ -25,6 +27,8 @@ jobs:
       - run: npx next typegen
       - run: npm run typecheck
       - run: npm test
+      - name: Verify collector parser is identical to the tested site parser
+        run: cmp src/lib/live-provider.ts ../supabase/functions/live-collector/provider.ts
       - run: node --import tsx scripts/runtime-matches.ts
       - run: node --import tsx scripts/runtime-site.ts
       - run: npm run build:seed

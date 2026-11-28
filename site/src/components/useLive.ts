@@ -42,7 +42,7 @@ export function useLive(active: boolean): Record<string, LiveScore> {
       } catch {
         // Keep the last successful scores, not an empty response.
       } finally {
-        if (!stop) timer = setTimeout(load, 60_000);
+        if (!stop) timer = setTimeout(load, 30_000);
       }
     };
     void load();

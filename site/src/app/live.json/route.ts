@@ -6,6 +6,6 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   return Response.json(await fetchLive(), {
-    headers: { "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=60" },
+    headers: { "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=30" },
   });
 }
