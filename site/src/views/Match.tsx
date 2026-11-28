@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getRuntimeMatch } from "@/lib/runtime-matches";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
@@ -47,8 +48,8 @@ export function matchParams() {
     .map((m) => ({ id: m.id }));
 }
 
-export function matchMetadata(id: string, lang: Lang): Metadata {
-  const m = getMatch(id);
+export async function matchMetadata(id: string, lang: Lang): Promise<Metadata> {
+  const m = await getRuntimeMatch(id);
   if (!m) return {};
   const t = dict(lang).match;
   const { pct } = fmt(lang);
@@ -64,8 +65,8 @@ export function matchMetadata(id: string, lang: Lang): Metadata {
   };
 }
 
-export function Match({ id, lang }: { id: string; lang: Lang }) {
-  const m = getMatch(id);
+export async function Match({ id, lang }: { id: string; lang: Lang }) {
+  const m = await getRuntimeMatch(id);
   if (!m) notFound();
   const f = fmt(lang);
   const t = dict(lang);
@@ -158,7 +159,7 @@ export function Match({ id, lang }: { id: string; lang: Lang }) {
             {hi >= 0 && <small lang={lang}>{tm.position(hi + 1)}</small>}
           </Link>
           <div className="mh-center">
-            <LiveScoreHeader id={m.id} kickoff={m.kickoff} status={m.status} lang={lang}>
+            <LiveScoreHeader id={m.id} kickoff={m.kickoff} status={m.status} lang={lang} prediction={p ? `${p.score[0]}-${p.score[1]}` : null}>
             {finished ? (
               <>
                 <span className="mh-label">{tm.result}</span>

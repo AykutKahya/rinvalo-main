@@ -17,7 +17,7 @@ export function useRuntimeMatches(initial: MatchView[]): MatchView[] {
           const res = await fetch("/runtime-matches.json", { signal: controller.signal });
           if (!res.ok) return;
           const data = await res.json() as MatchSnapshot;
-          if (!stopped && data.version === 1 && Array.isArray(data.matches)) {
+          if (!stopped && data.version === 2 && Array.isArray(data.matches) && data.matches.length > 0 && Number.isFinite(Date.parse(data.updatedAt))) {
             setSnapshot(prev => prev && Date.parse(prev.updatedAt) > Date.parse(data.updatedAt) ? prev : data);
           }
         }

@@ -1,13 +1,14 @@
-import { Match, matchMetadata, matchParams } from "@/views/Match";
+import { connection } from "next/server";
+import { Match, matchMetadata } from "@/views/Match";
 
-export const generateStaticParams = matchParams;
-// Pages outside the build window are rendered on first visit and kept until the next deploy.
-export const dynamicParams = true;
+// Render at request time without prebuilding thousands of match pages.
 
 export async function generateMetadata({ params }: PageProps<"/mac/[id]">) {
+  await connection();
   return matchMetadata((await params).id, "tr");
 }
 
 export default async function Page({ params }: PageProps<"/mac/[id]">) {
+  await connection();
   return <Match id={(await params).id} lang="tr" />;
 }
