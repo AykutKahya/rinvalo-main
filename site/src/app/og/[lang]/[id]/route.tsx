@@ -5,7 +5,7 @@ import { ImageResponse } from "next/og";
 import { getMatch } from "@/lib/data";
 import { fmt } from "@/lib/format";
 import { dict, type Lang } from "@/lib/i18n";
-import { leagueByCode, nameLang } from "@/lib/leagues";
+import { competitionName, nameLang } from "@/lib/leagues";
 import { pickOf } from "@/lib/model";
 import { team } from "@/lib/teams";
 
@@ -35,7 +35,7 @@ async function handleGET(req: Request, { params }: { params: Promise<{ lang: str
   if (!m) return new Response("Not found", { status: 404 });
   const t = dict(lang);
   const f = fmt(lang);
-  const league = leagueByCode(m.league)!;
+  const league = competitionName(m.league, lang);
   const p = m.prediction;
   const h = team(m.home, lang);
   const a = team(m.away, lang);
@@ -61,7 +61,7 @@ async function handleGET(req: Request, { params }: { params: Promise<{ lang: str
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: C.bg, color: C.ink, fontFamily: "Barlow", padding: "44px 60px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 26, color: C.muted }}>
           <span>
-            {league.name} · {t.round(m.round)}
+            {league} · {t.round(m.round)}
           </span>
           <span>
             {f.longDay(m.kickoff)} · {f.time(m.kickoff)}

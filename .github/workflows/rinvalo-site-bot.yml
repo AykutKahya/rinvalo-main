@@ -1,6 +1,6 @@
 # Rinvalo v2 bot: refreshes fixtures, results, predictions and season odds for site/. The data
 # lives in Supabase Storage, not in git: the bot pulls it, updates it, uploads what changed and
-# asks Vercel for a new build through a deploy hook. It never pushes to the repository.
+# publishes runtime snapshots. Only changed static assets or an explicitly requested rebuild use the deploy hook. It never pushes to the repository.
 #
 # Secrets: RINVALO_UPLOAD_TOKEN, VERCEL_DEPLOY_HOOK, API_FOOTBALL_KEY. The Supabase address and publishable key below
 # are public anyway (the site ships them to every browser).
@@ -23,6 +23,11 @@ on:
     inputs:
       full:
         description: Refetch the whole season
+        required: false
+        default: false
+        type: boolean
+      rebuild:
+        description: Explicitly rebuild Vercel (static assets or emergency fallback)
         required: false
         default: false
         type: boolean
@@ -158,31 +163,15 @@ jobs:
           RINVALO_UPLOAD_TOKEN: ${{ secrets.RINVALO_UPLOAD_TOKEN }}
         run: node scripts/push-data.mjs push "$RUNNER_TEMP/before"
 
-      # Every deploy rewrites the prebuilt pages into Vercel's ISR cache, and the free plan allows
-      # 200,000 write units a month. So the site is rebuilt at most twice a day: after the night's
-      # results (05:23 Istanbul) and before the evening games (18:23), plus on manual runs. Other runs
-      # only upload data. The repository variable RINVALO_DEPLOY must be "on" (Settings > Secrets and
-      # variables > Actions > Variables); anything else stops all deploys.
-      - name: Rebuild the site
-        # At a rebuild slot the site is rebuilt even if this run changed nothing, so it picks up the
-        # data the runs in between uploaded.
-        if: vars.RINVALO_DEPLOY == 'on'
+      # Football data is read at runtime. New assets still need the static Vercel bundle.
+      # Explicit manual rebuild is the emergency escape hatch; RINVALO_DEPLOY remains the master switch.
+      - name: Rebuild static assets only
+        if: vars.RINVALO_DEPLOY == 'on' && (steps.push.outputs.assets_changed == 'true' || (github.event_name == 'workflow_dispatch' && inputs.rebuild))
         env:
           HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
-          EVENT: ${{ github.event_name }}
-          SCHED: ${{ github.event.schedule }}
-        # Storage files are cached for 60 s at the edge; a build that started sooner could read the
-        # previous data, so wait that out first. Scheduled runs often start late, so the slot is
-        # read from the schedule that started the run, not from the clock.
         run: |
-          hour=$(date -u -d "$RINVALO_NOW" +%-H)
-          case "$EVENT|$SCHED" in
-            workflow_dispatch\|*|*"|23 2 "*) ;;
-            *"|23 8,15 * * *") [ "$hour" -ge 12 ] || { echo "Bu koşuda derleme yok."; exit 0; } ;;
-            *) echo "Bu koşuda derleme yok (yalnız 05:23 ve 18:23 TSİ)."; exit 0 ;;
-          esac
           sleep 65
-          curl -fsS -X POST "$HOOK" > /dev/null && echo "Vercel derlemesi istendi."
+          curl -fsS -X POST "$HOOK" > /dev/null && echo "Static asset rebuild requested."
 
       - name: Health check
         # Steps above may fail without stopping the run; say so here. A broken engine fails the run

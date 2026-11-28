@@ -121,9 +121,11 @@ if (mode === "snapshot") {
     await upload("assets.tar.gz", execFileSync("tar", ["-czf", "-", "-C", "public", ...ASSETS], { maxBuffer: 256 * 1024 * 1024 }));
     console.log("yüklendi: assets.tar.gz");
   }
+  // These manifests are imported by the static team/logo components.
+  const assetsChanged = logos || changed.some(name => ["crests.json", "cup-teams.json", "team-names.json"].includes(name));
   const any = changed.length > 0 || logos;
   console.log(any ? "Değişiklik yüklendi." : "Yalnız zaman damgaları değişti; yükleme yok.");
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `changed=${any}\n`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `changed=${any}\nassets_changed=${assetsChanged}\n`);
 } else {
   console.error("kullanım: push-data.mjs snapshot|push <dir>");
   process.exit(2);
