@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { LiveScore } from "@/lib/live-provider";
 import type { MatchView } from "@/lib/data";
 import { fmt } from "@/lib/format";
 import { dict, paths, type Lang } from "@/lib/i18n";
@@ -9,7 +10,7 @@ import { Crest } from "./Crest";
 
 const LABELS = ["1", "X", "2"];
 
-export function MatchRow({ m, lang, favorites = [], showDate = false }: { m: MatchView; lang: Lang; favorites?: string[]; showDate?: boolean }) {
+export function MatchRow({ m, lang, favorites = [], showDate = false, live, now }: { m: MatchView; lang: Lang; favorites?: string[]; showDate?: boolean; live?: LiveScore; now?: number | null }) {
   const f = fmt(lang);
   const t = dict(lang);
   const p = m.prediction;
@@ -23,7 +24,7 @@ export function MatchRow({ m, lang, favorites = [], showDate = false }: { m: Mat
     <Link href={paths(lang).matchOf(m.id)} className="mrow" prefetch={false}>
       <span className="t">
         {m.status === "live" ? (
-          <span className="pill live">{t.row.live}</span>
+          <span className="pill live">{live?.observedAt && now != null && now - Date.parse(live.observedAt) > 180_000 ? (lang === "tr" ? "Son skor" : "Last score") : live?.phase === "half" ? (lang === "tr" ? "İY" : "HT") : live?.minute != null ? `${live.minute}${live.extra ? "+" + live.extra : ""}′` : t.row.live}</span>
         ) : m.status === "postponed" ? (
           <span className="pill neutral">{t.row.postponed}</span>
         ) : finished ? (

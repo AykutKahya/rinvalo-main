@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { LiveScore } from "@/lib/liveFeed";
-import { mergeLiveScores } from "@/lib/live-state";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { type LiveScore } from "@/lib/live-provider";
+import { mergeLiveScores, readLiveScores } from "@/lib/live-state";
+import { supabase } from "@/lib/supabase";
 
 export function useClock(): number | null {
   const [now, setNow] = useState<number | null>(null);
@@ -15,43 +17,117 @@ export function useClock(): number | null {
   return now;
 }
 
-// Coalesce simultaneous requests from different live widgets in the same browser tab.
-let pending: Promise<Record<string, LiveScore>> | undefined;
-function loadScores() {
-  if (!pending) {
-    pending = fetch("/live.json", { signal: AbortSignal.timeout(15_000) })
-      .then(async r => {
-        if (!r.ok) throw new Error(`Live feed HTTP ${r.status}`);
-        return await r.json() as Record<string, LiveScore>;
-      })
-      .finally(() => { pending = undefined; });
+type Scores = Record<string, LiveScore>;
+const EMPTY: Scores = {};
+let scores: Scores = EMPTY;
+const listeners = new Set<() => void>();
+let timer: ReturnType<typeof setTimeout> | undefined;
+let channel: RealtimeChannel | undefined;
+let generation = 0;
+let connected = false;
+let lastRealtime = 0;
+let pending: Promise<void> | undefined;
+
+function accept(value: unknown) {
+  const next = readLiveScores(value);
+  if (!next) return;
+  scores = mergeLiveScores(scores, next);
+  listeners.forEach(notify => notify());
+}
+function visible() {
+  return listeners.size > 0 && document.visibilityState === "visible";
+}
+function clearTimer() {
+  if (timer) clearTimeout(timer);
+  timer = undefined;
+}
+function schedule() {
+  clearTimer();
+  if (!visible()) return;
+  // Even a connected socket has an HTTP recovery path if events are missed.
+  const healthy = connected && Date.now() - lastRealtime < 150_000;
+  timer = setTimeout(() => { void poll(); }, healthy ? 90_000 : 30_000);
+}
+async function poll() {
+  if (!visible()) return;
+  if (pending) return pending;
+  const started = generation;
+  const work = (async () => {
+    try {
+      const r = await fetch("/live.json", { signal: AbortSignal.timeout(15_000), cache: "no-cache" });
+      if (!r.ok) throw new Error("Live feed unavailable");
+      const data: unknown = await r.json();
+      if (started === generation && visible()) accept(data);
+    } catch { /* keep last known scores */ }
+  })();
+  pending = work;
+  try { await work; } finally {
+    if (pending === work) pending = undefined;
+    schedule();
   }
-  return pending;
 }
-
-export function useLive(active: boolean): Record<string, LiveScore> {
-  const [scores, setScores] = useState<Record<string, LiveScore>>({});
-  useEffect(() => {
-    if (!active) return;
-    let stop = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const load = async () => {
-      try {
-        const incoming = await loadScores();
-        if (!stop) setScores(old => mergeLiveScores(old, incoming));
-      } catch {
-        // Keep the last successful scores, not an empty response.
-      } finally {
-        if (!stop) timer = setTimeout(load, 30_000);
-      }
-    };
-    void load();
-    return () => { stop = true; clearTimeout(timer); };
-  }, [active]);
-  return scores;
+function disconnect() {
+  generation++;
+  clearTimer();
+  connected = false;
+  lastRealtime = 0;
+  const old = channel;
+  channel = undefined;
+  if (old) void supabase()?.removeChannel(old);
 }
+function connect() {
+  if (!visible()) return;
+  const sb = supabase();
+  if (sb && !channel) {
+    const current = generation;
+    channel = sb.channel("rinvalo-live-scoreboard-" + current)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "rinvalo_live_feed", filter: "id=eq.1" }, event => {
+        if (current !== generation || !visible()) return;
+        const row = event.new as { scores?: unknown; checked_at?: string };
+        const stamp = Date.parse(row.checked_at ?? "");
+        if (!Number.isFinite(stamp) || Date.now() - stamp > 180_000) return;
+        if (readLiveScores(row.scores)) {
+          lastRealtime = Date.now();
+          accept(row.scores);
+          schedule();
+        }
+      })
+      .subscribe(status => {
+        if (current !== generation) return;
+        connected = status === "SUBSCRIBED";
+        if (connected) void poll();
+        else schedule();
+      });
+  }
+  void poll();
+}
+function onVisibility() {
+  if (visible()) connect();
+  else disconnect();
+}
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  if (listeners.size === 1) {
+    document.addEventListener("visibilitychange", onVisibility);
+    onVisibility();
+  }
+  return () => {
+    listeners.delete(notify);
+    if (listeners.size === 0) {
+      document.removeEventListener("visibilitychange", onVisibility);
+      disconnect();
+    }
+  };
+}
+const inactive = () => () => {};
+const getSnapshot = () => scores;
+const getServerSnapshot = () => EMPTY;
 
+// One socket and one polling loop per visible tab, shared by all live widgets.
+export function useLive(active: boolean): Scores {
+  return useSyncExternalStore(active ? subscribe : inactive, getSnapshot, getServerSnapshot);
+}
 export function inPlayWindow(kickoff: string, now: number) {
   const k = Date.parse(kickoff);
-  return k < now + 5 * 60_000 && k > now - 3 * 3600_000;
+  return k < now + 5 * 60_000 && k > now - 4 * 3600_000;
 }

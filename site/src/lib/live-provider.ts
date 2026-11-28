@@ -28,7 +28,8 @@ export function mergeObservation(old: LiveScore | undefined, score: LiveScore): 
   if (!old) return score;
   if (old.status === "finished" && score.status !== "finished") return old;
   if (old.status === "live" && score.status === "scheduled") return old;
-  if (score.observedAt && old.observedAt && Date.parse(score.observedAt) < Date.parse(old.observedAt)) return old;
+  if (score.status === "finished" && old.status !== "finished" && score.hg !== null && score.ag !== null) return score;
+  if (old.observedAt && (!score.observedAt || Date.parse(score.observedAt) < Date.parse(old.observedAt))) return old;
   if (score.hg === null || score.ag === null) return old;
-  return { ...old, ...score };
+  return score.status === "finished" ? { ...old, ...score, minute: null, extra: null, phase: undefined } : { ...old, ...score };
 }

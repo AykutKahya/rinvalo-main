@@ -1,4 +1,5 @@
 import { getMatches } from "./data";
+import { readLiveScores } from "./live-state";
 import { getRuntimeMatches } from "./runtime-matches";
 import { CUPS, LEAGUES, TSDB_SEASON } from "./leagues";
 import { resolveTeam } from "./teams";
@@ -69,7 +70,10 @@ export async function fetchLive(now = Date.now()): Promise<Record<string, LiveSc
       if (res.ok) {
         const rows = await res.json() as { scores: Record<string,LiveScore>; checked_at:string|null }[];
         const row = rows[0];
-        if (row?.checked_at && now-Date.parse(row.checked_at) < 180_000 && row.scores && typeof row.scores === "object") return row.scores;
+        if (row?.checked_at && now-Date.parse(row.checked_at) < 180_000) {
+          const scores = readLiveScores(row.scores);
+          if (scores) return scores;
+        }
       }
     } catch { /* bootstrap or outage */ }
   }

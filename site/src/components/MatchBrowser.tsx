@@ -145,7 +145,7 @@ export function MatchBrowser({ matches: initialMatches, leagues, initialDay, lan
                 </span>
               </div>
               {(filter === "all" && !open.has(l.code) && ms.length > LIMIT + 1 ? ms.slice(0, LIMIT) : ms).map((m) => (
-                <MatchRow key={m.id} m={m} favorites={favorites} lang={lang} />
+                <MatchRow key={m.id} m={m} favorites={favorites} lang={lang} live={live[m.id]} now={clock} />
               ))}
               {filter === "all" && ms.length > LIMIT + 1 && (
                 <button
